@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@grafctory/flow": "^0.13.2",
-    "@grafctory/http": "^0.6.2",
+    "@grafctory/http": "^0.7.0",
     "@grafctory/tape": "^0.13.3",
     "csv-parse": "^7.0.2"
   },

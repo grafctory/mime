@@ -50,7 +50,7 @@
   "dependencies": {
     "@grafctory/core": "^0.14.3",
     "@grafctory/flow": "^0.13.2",
-    "@grafctory/http": "^0.6.2",
+    "@grafctory/http": "^0.7.0",
     "@grafctory/tape": "^0.13.3",
     "domhandler": "^6.0.1",
     "htmlparser2": "^12.0.0",
