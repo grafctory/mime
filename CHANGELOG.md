@@ -10,6 +10,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.10.0](https://github.com/grafctory/mime/compare/v0.9.0...HEAD)
 
+### Changed
+
+- **Breaking**: Upgrade `@grafctory/core` to `^0.15.0`, `@grafctory/blue` to `^0.17.0`, `@grafctory/flow` to `^0.14.0`,
+  `@grafctory/http` to `^0.9.0` and `@grafctory/tape` to `^0.14.0`; projects using Core, Blue, Flow, HTTP or Tape
+  alongside these packages raise their own dependencies to match, so that every package shares a single copy of each
+- **Breaking**: `@grafctory/mime-jsonld` `validate()` applies the Blue 0.17 rules for localised text; shapes pass the
+  content shape to `dictionary()` as its first argument, with `minLength` and `maxLength` moved there, and reports
+  list length violations on localised text under `{length}` rather than `{minLength}` or `{maxLength}`
+
 ## [0.9.0](https://github.com/grafctory/mime/compare/v0.8.0...v0.9.0) - 2026-12-03
 
 ### Changed

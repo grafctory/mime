@@ -47,9 +47,9 @@
     "check": "npx vitest --typecheck run"
   },
   "dependencies": {
-    "@grafctory/flow": "^0.13.2",
-    "@grafctory/http": "^0.8.0",
-    "@grafctory/tape": "^0.13.3",
+    "@grafctory/flow": "^0.14.0",
+    "@grafctory/http": "^0.9.0",
+    "@grafctory/tape": "^0.14.0",
     "csv-parse": "^7.0.2"
   },
   "devDependencies": {
