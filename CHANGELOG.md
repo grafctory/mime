@@ -10,6 +10,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.11.0](https://github.com/grafctory/mime/compare/v0.10.0...HEAD)
 
+### Added
+
+- `@grafctory/mime-json` `link()` takes an optional identifier variant, so a pipeline can require absolute IRIs or web
+  addresses and reject anything looser; rejections name the variant expected, as in `expected <absolute IRI> value`
+
+### Changed
+
+- **Breaking**: `@grafctory/mime-json` `link()` returns absolute links normalised as the WHATWG URL Standard
+  prescribes, rather than as written: schemes and web hosts are lowercased, default ports and dot segments dropped,
+  and non-ASCII characters encoded; relative references are still returned as written
+
 ## [0.10.0](https://github.com/grafctory/mime/compare/v0.9.0...v0.10.0) - 2026-12-04
 
 ### Changed

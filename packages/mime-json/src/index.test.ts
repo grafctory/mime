@@ -15,7 +15,131 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { digest } from "./index.js";
+import { digest, link } from "./index.js";
+
+
+describe("link", () => {
+
+	it("returns normalised IRIs unchanged", async () => {
+
+		expect(link("https://example.org/path")).toBe("https://example.org/path");
+
+	});
+
+	it("accepts relative references by default", async () => {
+
+		expect(link("../path")).toBe("../path");
+
+	});
+
+	it("rejects values that are not strings", async () => {
+
+		expect(() => link(1)).toThrow(TypeError);
+		expect(() => link(null)).toThrow(TypeError);
+
+	});
+
+	it("rejects strings that are not identifiers", async () => {
+
+		expect(() => link("not an iri")).toThrow(TypeError);
+
+	});
+
+
+	describe("with normalisation", () => {
+
+		it("lowercases scheme and host", async () => {
+
+			expect(link("HTTPS://Example.ORG/path")).toBe("https://example.org/path");
+
+		});
+
+		it("preserves the case of hosts under other schemes", async () => {
+
+			expect(link("foo://Example.ORG/path")).toBe("foo://Example.ORG/path");
+
+		});
+
+		it("preserves the case of path, query and fragment", async () => {
+
+			expect(link("https://example.org/Path?Query#Fragment")).toBe("https://example.org/Path?Query#Fragment");
+
+		});
+
+		it("lowercases the scheme of opaque identifiers", async () => {
+
+			expect(link("URN:Example:Alpha", "absolute")).toBe("urn:Example:Alpha");
+
+		});
+
+		it("drops default ports", async () => {
+
+			expect(link("https://example.org:443/path")).toBe("https://example.org/path");
+
+		});
+
+		it("drops dot segments", async () => {
+
+			expect(link("https://example.org/alpha/./beta/../gamma")).toBe("https://example.org/alpha/gamma");
+
+		});
+
+		it("percent-encodes non-ASCII characters", async () => {
+
+			expect(link("https://example.org/città")).toBe("https://example.org/citt%C3%A0");
+
+		});
+
+		it("returns relative references as written", async () => {
+
+			expect(link("./Alpha/../città")).toBe("./Alpha/../città");
+			expect(link("/alpha/./Beta", "internal")).toBe("/alpha/./Beta");
+
+		});
+
+	});
+
+
+	describe("with variants", () => {
+
+		it("accepts identifiers of the given variant", async () => {
+
+			expect(link("urn:example:alpha", "absolute")).toBe("urn:example:alpha");
+			expect(link("https://example.org/path", "browsable")).toBe("https://example.org/path");
+
+		});
+
+		it("rejects relative references under absolute variants", async () => {
+
+			expect(() => link("../path", "absolute")).toThrow(TypeError);
+			expect(() => link("/path", "absolute")).toThrow(TypeError);
+
+		});
+
+		it("names the expected variant when rejecting", async () => {
+
+			expect(() => link("not an iri")).toThrow("expected <relative IRI> value");
+			expect(() => link("../path", "absolute")).toThrow("expected <absolute IRI> value");
+
+		});
+
+		it("accepts root-relative references under the internal variant", async () => {
+
+			expect(link("/path", "internal")).toBe("/path");
+			expect(() => link("../path", "internal")).toThrow(TypeError);
+
+		});
+
+		it("rejects opaque identifiers under hierarchical variants", async () => {
+
+			expect(() => link("urn:example:alpha", "hierarchical")).toThrow(TypeError);
+			expect(() => link("mailto:alpha@example.org", "browsable")).toThrow(TypeError);
+
+		});
+
+	});
+
+});
 
 
 describe("digest", () => {

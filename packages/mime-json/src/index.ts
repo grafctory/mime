@@ -29,9 +29,9 @@
  * @see {@link https://www.rfc-editor.org/rfc/rfc9535 RFC 9535 JSONPath Query Expressions for JSON}
  */
 
-import { assert, isBoolean, isNumber, isObject, isString, type Value } from "@grafctory/core";
+import { assert, isBoolean, isNumber, isObject, isString, map, type Value } from "@grafctory/core";
 import { by } from "@grafctory/core/order";
-import { type IRI, isIRI } from "@grafctory/core/resource";
+import { type IRI, isIRI, type Variant } from "@grafctory/core/resource";
 import { createHash } from "node:crypto";
 
 export * from "./json.js";
@@ -49,7 +49,9 @@ export * from "./validate.js";
  * @throws {@link !TypeError TypeError} If `value` is not a boolean
  */
 export function boolean(value: Value): boolean {
+
 	return assert(value, isBoolean);
+
 }
 
 /**
@@ -62,7 +64,9 @@ export function boolean(value: Value): boolean {
  * @throws {@link !TypeError TypeError} If `value` is not a number
  */
 export function number(value: Value): number {
+
 	return assert(value, isNumber);
+
 }
 
 /**
@@ -75,24 +79,40 @@ export function number(value: Value): number {
  * @throws {@link !TypeError TypeError} If `value` is not a string
  */
 export function string(value: Value): string {
+
 	return assert(value, isString);
+
 }
 
 /**
- * Narrows a JSON value to a link.
+ * Narrows a JSON value to a link and normalises absolute links.
  *
- * Accepts a relative reference as well as an absolute IRI, leaving resolution against a base to the consumer.
+ * Accepts a relative reference as well as an absolute IRI by default, leaving resolution against a base to the
+ * consumer. A stricter `variant` narrows the accepted links, for example to absolute IRIs or to web addresses only.
+ *
+ * Absolute links are normalised as the WHATWG URL Standard prescribes. Schemes are lowercased, and so are hosts under
+ * web schemes such as `http` and `https`. Default ports and dot segments are dropped. Non-ASCII characters are
+ * percent-encoded, except in hosts under web schemes, which are converted to Punycode. Links that differ only in these
+ * details compare equal as strings once normalised. Relative references are returned as written, with no normalisation.
  *
  * @param value The value to narrow
+ * @param variant The identifier variant `value` must conform to, as defined by `Variant` in `@grafctory/core/resource`
  *
- * @returns `value`, unchanged, typed as an IRI
+ * @returns The link held by `value`, normalised if absolute
  *
- * @throws {@link !TypeError TypeError} If `value` is not a string holding an IRI or a relative reference
+ * @throws {@link !TypeError TypeError} If `value` is not a string holding an identifier of the given `variant`, with
+ *   the message `expected <{variant} IRI> value`, for instance `expected <absolute IRI> value`
  *
  * @see {@link https://www.rfc-editor.org/rfc/rfc3987 RFC 3987 Internationalized Resource Identifiers}
+ * @see {@link https://url.spec.whatwg.org/ WHATWG URL Standard}
  */
-export function link(value: Value): IRI {
-	return assert(value, isIRI);
+export function link(value: Value, variant: Variant = "relative"): IRI {
+
+	return map(
+		assert(value, (value): value is IRI => isIRI(value, variant), `expected <${variant} IRI> value`),
+		iri => URL.parse(iri)?.href ?? iri
+	);
+
 }
 
 
@@ -118,9 +138,11 @@ export function digest(value: Value): string {
 
 
 	function normalise(value: Value) {
+
 		return isObject(value)
 			? Object.fromEntries(Object.entries(value).sort(by(([name]) => name)))
 			: value;
+
 	}
 
 }
