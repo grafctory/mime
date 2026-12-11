@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { parseItem } from "@grafctory/http";
+import { BadGateway, parseItem, UnprocessableContent } from "@grafctory/http";
+import { type Problem, reject } from "@grafctory/http/reject";
 import { log } from "@grafctory/tape";
-import { parse } from "csv-parse";
+import { CsvError, parse } from "csv-parse";
 import { pipeline, Readable } from "node:stream";
 import type { Record } from "./index.js";
 
@@ -31,6 +32,16 @@ import type { Record } from "./index.js";
  */
 const CSVType = /^(?:text|application)\/csv$/i;
 
+/**
+ * The media types of an error page.
+ *
+ * A source serving CSV states an HTML type only for an error page answered in place of the document. It never states
+ * one for a mis-declared document, so a response served as markup is not worth parsing.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-8.3 RFC 9110 § 8.3 - Content-Type}
+ */
+const MarkupType = /^(?:text\/html|application\/xhtml\+xml)$/i;
+
 
 const logger = log(import.meta.url);
 
@@ -44,6 +55,8 @@ const logger = log(import.meta.url);
  */
 export async function* process<R extends Record = Record>(document: string | Response, {
 
+	lenient,
+
 	header,
 
 	skip,
@@ -54,6 +67,8 @@ export async function* process<R extends Record = Record>(document: string | Res
 	delimiter
 
 }: {
+
+	readonly lenient?: boolean
 
 	readonly header?: boolean
 
@@ -66,7 +81,7 @@ export async function* process<R extends Record = Record>(document: string | Res
 
 } = {}): AsyncIterable<R> {
 
-	const source = document instanceof Response ? read(document) : Readable.from([document]);
+	const source = document instanceof Response ? read(await accept(document)) : Readable.from([document]);
 
 	// built per document, so nothing is read until the first record is pulled
 
@@ -93,7 +108,7 @@ export async function* process<R extends Record = Record>(document: string | Res
 
 		relaxColumnCount: flex === true,
 
-		skipRecordsWithError: true,
+		skipRecordsWithError: lenient === true,
 
 		onSkip: error => void logger.warn`(${error?.lines}) malformed record (${error?.message})`
 
@@ -106,17 +121,61 @@ export async function* process<R extends Record = Record>(document: string | Res
 
 	// delegation keeps the pull chain intact, forwarding a downstream `return()` to the parser
 
-	yield* parser;
+	try {
 
+		yield* parser;
+
+	} catch ( error ) {
+
+		// a source failure surfaces on the parser as it stands, and only the parser's own errors flag a malformed record
+
+		throw error instanceof CsvError
+			? problem("Malformed CSV Record", `(${error.lines}) malformed record (${error.message})`)
+			: error;
+
+	}
+
+
+	function accept(response: Response): Promise<Response> {
+
+		// the middleware settles the response as it would an exchange, raising the problem an unsuccessful one states
+
+		return reject()(async () => response)(response.url);
+
+	}
 
 	function read(response: Response): Readable {
 
 		const [type, parameters] = parseItem(response.headers.get("Content-Type"));
 		const charset = parameters.get("charset") || "UTF-8";
 
-		if ( type && !CSVType.test(type) ) {
-			logger.warn`unexpected <${type}> content type`;
+		if ( type && MarkupType.test(type) ) {
+
+			if ( lenient === true ) {
+
+				logger.warn`unexpected <${type}> content type`;
+
+				return Readable.from([]); // skipped as a document holding no records
+
+			} else {
+
+				throw problem("Unexpected Content Type", `unexpected <${type}> content type`);
+
+			}
+
+		} else {
+
+			if ( type && !CSVType.test(type) ) {
+				logger.warn`unexpected <${type}> content type`;
+			}
+
+			return decoded(response, charset);
+
 		}
+
+	}
+
+	function decoded(response: Response, charset: string): Readable {
 
 		const decoder = decode(charset);
 
@@ -159,6 +218,22 @@ export async function* process<R extends Record = Record>(document: string | Res
 			return undefined;
 
 		}
+
+	}
+
+	function problem(title: string, detail: string): Problem {
+
+		// a body a response carries came through an exchange gone wrong upstream, a text was handed over as is
+
+		return Object.freeze(document instanceof Response ? {
+
+			status: BadGateway, title, detail, ...(document.url ? { instance: document.url } : {})
+
+		} : {
+
+			status: UnprocessableContent, title, detail
+
+		});
 
 	}
 

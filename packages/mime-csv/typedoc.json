@@ -1,1 +1,7 @@
-{}
+{
+  "externalSymbolLinkMappings": {
+    "@grafctory/http": {
+      "reject.Problem": "https://grafctory.github.io/http/types/reject.Problem.html"
+    }
+  }
+}

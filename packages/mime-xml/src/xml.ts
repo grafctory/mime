@@ -42,6 +42,9 @@ import { process } from "./xml.core.js";
  * platform can't decode is also logged, and its body is decoded as UTF-8. Since parsing never fails, these warnings
  * are the only sign that a source is mis-declared.
  *
+ * An unsuccessful response, with a status outside the 2xx range, is never read as a document. Its body describes a
+ * failure rather than the requested resource, so the feed fails on such a response.
+ *
  * Trees carry the base URL needed to resolve the references they contain, recorded as an `xml:base` attribute on each
  * root element. A root element that already declares `xml:base` keeps it, resolved against the recorded base URL.
  *
@@ -79,8 +82,10 @@ import { process } from "./xml.core.js";
  *                                        or an opaque identifier such as `urn:example:x`, which would leave references
  *                                        silently unresolved
  *
- * @throws {@link !Error Error} While the feed is consumed, if the source feed fails or a response body can't be
- *                              read
+ * @throws {@link @grafctory/http!reject.Problem Problem} While the feed is consumed, if a response is unsuccessful.
+ *     That problem carries the status of the response, along with any details the body of the response states
+ *
+ * @throws {@link !Error Error} While the feed is consumed, if the source feed fails or a response body can't be read
  *
  * @see {@link https://www.w3.org/TR/xml/ Extensible Markup Language (XML) 1.0}
  * @see {@link https://www.rfc-editor.org/rfc/rfc7303 RFC 7303 XML Media Types}

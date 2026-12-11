@@ -68,21 +68,57 @@ describe("process", () => {
 
 	});
 
-	it("skips records that cannot be parsed", async () => {
+	it("rejects a malformed record", async () => {
 
-		expect(await collect(process<Row>("id,label\n1,\"alpha\"x\n", { header: true }))).toEqual([]);
+		await expect(collect(process<Row>("id,label\n1,\"alpha\"x\n", { header: true })))
+			.rejects.toMatchObject({ status: 422 });
+
+	});
+
+	it("skips malformed records if lenient", async () => {
+
+		expect(await collect(process<Row>("id,label\n1,alpha\n2,be\"ta\n3,gamma\n", { header: true, lenient: true })))
+			.toEqual([
+				{ id: "1", label: "alpha" },
+				{ id: "3", label: "gamma" }
+			] satisfies readonly Row[]);
+
+	});
+
+	it.each([
+		["followed by anything but a delimiter", "\"beta\"x"],
+		["left unclosed", "\"beta"]
+	])("skips the rest of the document after a quote %s if lenient", async (_, field) => {
+
+		// the parser stays within the quoted field up to the end of the input, so the records following it are lost
+
+		expect(await collect(process<Row>(`id,label\n1,alpha\n2,${field}\n3,gamma\n`, { header: true, lenient: true })))
+			.toEqual([
+				{ id: "1", label: "alpha" }
+			] satisfies readonly Row[]);
 
 	});
 
 	describe("responses", () => {
 
 		/**
-		 * Creates a response stating the given content type, none if it is omitted.
+		 * Creates a response stating the given content type, none if it is omitted, and the given status and URL.
 		 *
 		 * The field is stated as empty rather than left out, as the `Response` constructor infers one from the body.
+		 * `Response` computes `url` from the exchange that produced it, so a synthesised one always reports an empty
+		 * string: the own property shadows the prototype getter to stand in for a real exchange.
 		 */
-		function response(body: BodyInit | null, type?: string): Response {
-			return new Response(body, { headers: { "Content-Type": type ?? "" } });
+		function response(body: BodyInit | null, type?: string, { status, url }: {
+
+			readonly status?: number
+			readonly url?: string
+
+		} = {}): Response {
+
+			const response = new Response(body, { status, headers: { "Content-Type": type ?? "" } });
+
+			return url === undefined ? response : Object.defineProperty(response, "url", { value: url });
+
 		}
 
 
@@ -162,6 +198,47 @@ describe("process", () => {
 
 		});
 
+		it("rejects a response holding a malformed record", async () => {
+
+			const records = process<Row>(response("id,label\n1,\"alpha\"x\n", "text/csv", { url: "https://example.com/a" }),
+				{ header: true }
+			);
+
+			await expect(collect(records)).rejects.toMatchObject({ status: 502, instance: "https://example.com/a" });
+
+		});
+
+		it.each(["text/html", "application/xhtml+xml"])("rejects a response stating the %s markup type", async type => {
+
+			// an error page rather than a mis-declared document, whose lines would otherwise read as records
+
+			const records = process(response("<p>Not Found</p>\n", type, { url: "https://example.com/a" }));
+
+			await expect(collect(records)).rejects.toMatchObject({ status: 502, instance: "https://example.com/a" });
+
+		});
+
+		it.each(["text/html", "application/xhtml+xml"])("yields no record for a response stating %s if lenient", async type => {
+
+			expect(await collect(process(response("<p>Not Found</p>\n", type), { lenient: true }))).toEqual([]);
+
+		});
+
+		it("propagates a failure reading the response body", async () => {
+
+			const body = new ReadableStream<Uint8Array>({
+
+				start(controller) {
+					controller.enqueue(new TextEncoder().encode("id,label\n1,alpha\n"));
+					controller.error(new Error("broken body")); // told apart from failures raised by the task by its message
+				}
+
+			});
+
+			await expect(collect(process(response(body, "text/csv"), { header: true }))).rejects.toThrow("broken body");
+
+		});
+
 		it("pulls the response body as records are consumed", async () => {
 
 			const count = 10_000;
@@ -198,6 +275,41 @@ describe("process", () => {
 			expect(state.pulled).toBeLessThan(count/2);
 
 			await records.return?.();
+
+		});
+
+		describe("unsuccessful", () => {
+
+			it.each([404, 500, 302])("rejects a response with status %i", async status => {
+
+				const records = process(response("id,label\n1,alpha\n", "text/csv", { status }), { header: true });
+
+				await expect(collect(records)).rejects.toMatchObject({ status });
+
+			});
+
+			it("rejects a network error response", async () => {
+
+				await expect(collect(process(Response.error()))).rejects.toMatchObject({ status: 0 });
+
+			});
+
+			it("rejects an unsuccessful response even if lenient", async () => {
+
+				const records = process(response("id,label\n1,alpha\n", "text/csv", { status: 404 }), { lenient: true });
+
+				await expect(collect(records)).rejects.toMatchObject({ status: 404 });
+
+			});
+
+			it("carries what a problem body states", async () => {
+
+				const body = `{ "status": 404, "title": "Missing", "detail": "no such item" }`;
+
+				await expect(collect(process(response(body, "application/problem+json", { status: 404 }))))
+					.rejects.toMatchObject({ status: 404, title: "Missing", detail: "no such item" });
+
+			});
 
 		});
 
@@ -331,9 +443,17 @@ describe("process", () => {
 
 	describe("flex", () => {
 
-		it("skips records with mismatched field counts by default", async () => {
+		it("rejects records with mismatched field counts by default", async () => {
 
 			const records = process<Row>("id,label\n1\n2,beta,extra\n3,gamma\n", { header: true });
+
+			await expect(collect(records)).rejects.toMatchObject({ status: 422 });
+
+		});
+
+		it("skips records with mismatched field counts if lenient", async () => {
+
+			const records = process<Row>("id,label\n1\n2,beta,extra\n3,gamma\n", { header: true, lenient: true });
 
 			expect(await collect(records)).toEqual([
 				{ id: "3", label: "gamma" }
@@ -430,6 +550,24 @@ describe("csv", () => {
 	it("yields no record for an empty feed", async () => {
 
 		expect(await collect(csv<Row>({ header: true })(items([])))).toEqual([]);
+
+	});
+
+	it("fails on a malformed record", async () => {
+
+		const documents: readonly string[] = ["id,label\n1,\"alpha\"x\n", "id,label\n2,beta\n"];
+
+		await expect(collect(csv<Row>({ header: true })(items(documents)))).rejects.toMatchObject({ status: 422 });
+
+	});
+
+	it("skips malformed records if lenient", async () => {
+
+		const documents: readonly string[] = ["id,label\n1,\"alpha\"x\n", "id,label\n2,beta\n"];
+
+		expect(await collect(csv<Row>({ header: true, lenient: true })(items(documents)))).toEqual([
+			{ id: "2", label: "beta" }
+		] satisfies readonly Row[]);
 
 	});
 

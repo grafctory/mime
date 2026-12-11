@@ -60,21 +60,38 @@ describe("process", () => {
 
 	});
 
-	it("converts a document that cannot be parsed to undefined", async () => {
+	it("rejects a malformed document", async () => {
 
-		expect(await process(`{ "id": "1", `)).toBeUndefined();
+		await expect(process(`{ "id": "1", `)).rejects.toMatchObject({ status: 422 });
+
+	});
+
+	it("converts a malformed document to undefined if lenient", async () => {
+
+		expect(await process(`{ "id": "1", `, { lenient: true })).toBeUndefined();
 
 	});
 
 	describe("responses", () => {
 
 		/**
-		 * Creates a response stating the given content type, none if it is omitted.
+		 * Creates a response stating the given content type, none if it is omitted, and the given status and URL.
 		 *
 		 * The field is stated as empty rather than left out, as the `Response` constructor infers one from the body.
+		 * `Response` computes `url` from the exchange that produced it, so a synthesised one always reports an empty
+		 * string: the own property shadows the prototype getter to stand in for a real exchange.
 		 */
-		function response(body: BodyInit | null, type?: string): Response {
-			return new Response(body, { headers: { "Content-Type": type ?? "" } });
+		function response(body: BodyInit | null, type?: string, { status, url }: {
+
+			readonly status?: number
+			readonly url?: string
+
+		} = {}): Response {
+
+			const response = new Response(body, { status, headers: { "Content-Type": type ?? "" } });
+
+			return url === undefined ? response : Object.defineProperty(response, "url", { value: url });
+
 		}
 
 
@@ -135,11 +152,11 @@ describe("process", () => {
 
 		});
 
-		it("reads a response stating a content type other than JSON", async () => {
+		it("reads a response stating a content type other than JSON and markup", async () => {
 
 			// a mis-declared type is reported to the log and read all the same, as the parser tells JSON apart anyway
 
-			expect(await process<Item>(response(`{ "id": "1", "label": "alpha" }`, "text/html")))
+			expect(await process<Item>(response(`{ "id": "1", "label": "alpha" }`, "text/plain")))
 				.toEqual({ id: "1", label: "alpha" } satisfies Item);
 
 		});
@@ -147,6 +164,82 @@ describe("process", () => {
 		it("converts a response without a body to undefined", async () => {
 
 			expect(await process(response(null, "application/json"))).toBeUndefined();
+
+		});
+
+		it("rejects a response holding a malformed document", async () => {
+
+			await expect(process(response(`{ "id": "1", `, "application/json", { url: "https://example.com/a" })))
+				.rejects.toMatchObject({ status: 502, instance: "https://example.com/a" });
+
+		});
+
+		it("converts a response holding a malformed document to undefined if lenient", async () => {
+
+			expect(await process(response(`{ "id": "1", `, "application/json"), { lenient: true })).toBeUndefined();
+
+		});
+
+		it.each(["text/html", "application/xhtml+xml"])("rejects a response stating the %s markup type", async type => {
+
+			// an error page rather than a mis-declared document, even where the body happens to parse
+
+			await expect(process(response(`{ "id": "1" }`, type, { url: "https://example.com/a" })))
+				.rejects.toMatchObject({ status: 502, instance: "https://example.com/a" });
+
+		});
+
+		it.each(["text/html", "application/xhtml+xml"])("converts a response stating %s to undefined if lenient", async type => {
+
+			expect(await process(response(`<p>Not Found</p>`, type), { lenient: true })).toBeUndefined();
+
+		});
+
+		it("propagates a failure reading the response body", async () => {
+
+			const body = new ReadableStream<Uint8Array>({
+
+				start(controller) {
+					controller.enqueue(new TextEncoder().encode(`{ "id": "1", `));
+					controller.error(new Error("broken body")); // told apart from failures raised by the task by its message
+				}
+
+			});
+
+			await expect(process(response(body, "application/json"))).rejects.toThrow("broken body");
+
+		});
+
+		describe("unsuccessful", () => {
+
+			it.each([404, 500, 302])("rejects a response with status %i", async status => {
+
+				await expect(process(response(`{ "error": "nope" }`, "application/problem+json", { status })))
+					.rejects.toMatchObject({ status });
+
+			});
+
+			it("rejects a network error response", async () => {
+
+				await expect(process(Response.error())).rejects.toMatchObject({ status: 0 });
+
+			});
+
+			it("rejects an unsuccessful response even if lenient", async () => {
+
+				await expect(process(response(`{ "id": "1" }`, "application/json", { status: 404 }), { lenient: true }))
+					.rejects.toMatchObject({ status: 404 });
+
+			});
+
+			it("carries what a problem body states", async () => {
+
+				const body = `{ "status": 404, "title": "Missing", "detail": "no such item" }`;
+
+				await expect(process(response(body, "application/problem+json", { status: 404 })))
+					.rejects.toMatchObject({ status: 404, title: "Missing", detail: "no such item" });
+
+			});
 
 		});
 
@@ -170,11 +263,29 @@ describe("json", () => {
 
 	});
 
-	it("drops documents holding no text or no parsable value", async () => {
+	it("drops documents holding no text", async () => {
 
-		const documents: readonly string[] = [" \n\t ", `{ "id": "1", `, `{ "id": "2", "label": "beta" }`];
+		const documents: readonly string[] = [" \n\t ", `{ "id": "2", "label": "beta" }`];
 
 		expect(await items(documents)(json<Item>())(toArray())).toEqual([
+			{ id: "2", label: "beta" }
+		] satisfies readonly Item[]);
+
+	});
+
+	it("fails on a malformed document", async () => {
+
+		const documents: readonly string[] = [`{ "id": "1", `, `{ "id": "2", "label": "beta" }`];
+
+		await expect(items(documents)(json<Item>())(toArray())).rejects.toMatchObject({ status: 422 });
+
+	});
+
+	it("drops malformed documents if lenient", async () => {
+
+		const documents: readonly string[] = [`{ "id": "1", `, `{ "id": "2", "label": "beta" }`];
+
+		expect(await items(documents)(json<Item>({ lenient: true }))(toArray())).toEqual([
 			{ id: "2", label: "beta" }
 		] satisfies readonly Item[]);
 

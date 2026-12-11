@@ -58,6 +58,36 @@ in only the libraries its own media type needs. No package pulls in the
 > Each package documents its own API in its README and API reference; for complete coverage, see the
 > [API reference](https://grafctory.github.io/mime/).
 
+## Fetching Documents
+
+Parsers read responses as well as text. They thus chain straight after the `fetch()` task of [@grafctory/data-url]. The
+right reaction to a failed or malformed document depends on what the pipeline fetches.
+
+A crawl draws many pages and can afford to lose a few. The `reject()` middleware drops every request that fails. The
+`lenient` option skips every page that arrives malformed. The crawl then runs to completion over the rest:
+
+```typescript
+import { fetch } from "@grafctory/data-url";
+import { items } from "@grafctory/flow/feeds";
+import { reject } from "@grafctory/http/reject";
+import { json } from "@grafctory/mime-json";
+
+const values = items(pages)(fetch(reject()))(json({ lenient: true }));
+```
+
+A source made of a single document, such as a taxonomy or an export, can afford no loss. A lost document would read
+downstream as an empty source. The plain `fetch()` task hands every failure on to the parser, which fails the feed:
+
+```typescript
+import { fetch } from "@grafctory/data-url";
+import { items } from "@grafctory/flow/feeds";
+import { csv } from "@grafctory/mime-csv";
+
+const records = items([taxonomy])(fetch())(csv({ header: true }));
+```
+
+[@grafctory/data-url]: https://github.com/grafctory/data
+
 # Support
 
 - open an [issue](https://github.com/grafctory/mime/issues) to report a problem or to suggest a new feature

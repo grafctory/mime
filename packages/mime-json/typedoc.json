@@ -2,6 +2,9 @@
   "externalSymbolLinkMappings": {
     "@grafctory/core": {
       "*": "https://grafctory.github.io/core/"
+    },
+    "@grafctory/http": {
+      "reject.Problem": "https://grafctory.github.io/http/types/reject.Problem.html"
     }
   }
 }

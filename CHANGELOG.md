@@ -14,12 +14,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `@grafctory/mime-json` `link()` takes an optional identifier variant, so a pipeline can require absolute IRIs or web
   addresses and reject anything looser; rejections name the variant expected, as in `expected <absolute IRI> value`
+- `@grafctory/mime-json` `json()` and `@grafctory/mime-csv` `csv()` take a `lenient` option that skips malformed input
+  with a warning rather than failing the feed, for crawls that can afford to lose a page
 
 ### Changed
 
 - **Breaking**: `@grafctory/mime-json` `link()` returns absolute links normalised as the WHATWG URL Standard
   prescribes, rather than as written: schemes and web hosts are lowercased, default ports and dot segments dropped,
   and non-ASCII characters encoded; relative references are still returned as written
+- **Breaking**: `json()`, `csv()`, `xml()` and `html()` fail the feed on an unsuccessful response, raising the
+  `Problem` that `@grafctory/http` `reject()` raises, rather than parsing an error body as the requested document;
+  this holds even under `lenient`
+- **Breaking**: `json()` and `csv()` fail the feed by default on malformed input and on responses served as
+  `text/html` or `application/xhtml+xml`, raising a `Problem` with status 502 for a response and 422 for text, so a
+  broken source is never mistaken for an empty one; set `lenient` to restore the previous skip-and-warn behaviour
 
 ## [0.10.0](https://github.com/grafctory/mime/compare/v0.9.0...v0.10.0) - 2026-12-04
 

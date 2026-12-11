@@ -16,6 +16,7 @@
 
 import type { IRI } from "@grafctory/core/resource";
 import { parseItem } from "@grafctory/http";
+import { reject } from "@grafctory/http/reject";
 import { log } from "@grafctory/tape";
 import type { Document } from "domhandler";
 import { isTag } from "domhandler";
@@ -47,12 +48,20 @@ const logger = log(import.meta.url);
  */
 export async function process(document: string | Response, base?: IRI): Promise<undefined | Document> {
 
-	const text = (document instanceof Response ? await read(document) : document).trim();
+	const text = (document instanceof Response ? await read(await accept(document)) : document).trim();
 
 	// a document holding nothing but whitespace, a byte order mark included, holds no content
 
 	return text ? rebase(parseDocument(text, { xmlMode: true }), locate(document, base)) : undefined;
 
+
+	function accept(response: Response): Promise<Response> {
+
+		// the middleware settles the response as it would an exchange, raising the problem an unsuccessful one states
+
+		return reject()(async () => response)(response.url);
+
+	}
 
 	async function read(response: Response): Promise<string> {
 

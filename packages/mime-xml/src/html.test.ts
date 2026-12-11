@@ -59,20 +59,21 @@ function text(node: undefined | NodeWithChildren): string {
 describe("process", () => {
 
 	/**
-	 * Creates a response stating the given retrieval URL and content type.
+	 * Creates a response stating the given retrieval URL, content type and status.
 	 *
 	 * `Response` computes `url` from the exchange that produced it, so a synthesised one always reports an empty
 	 * string: the own property shadows the prototype getter to stand in for a real exchange. The content type is
 	 * stated as empty rather than left out, as the constructor infers one from the body.
 	 */
-	function response(body: BodyInit | null, { url, type }: {
+	function response(body: BodyInit | null, { url, type, status }: {
 
 		readonly url?: string;
 		readonly type?: string;
+		readonly status?: number
 
 	} = {}): Response {
 
-		const response = new Response(body, { headers: { "Content-Type": type ?? "" } });
+		const response = new Response(body, { status, headers: { "Content-Type": type ?? "" } });
 
 		return url === undefined ? response : Object.defineProperty(response, "url", { value: url });
 
@@ -342,6 +343,23 @@ describe("process", () => {
 		it("converts a response without a body to undefined", async () => {
 
 			expect(await process(response(null))).toBeUndefined();
+
+		});
+
+		describe("unsuccessful", () => {
+
+			it.each([404, 500, 302])("rejects a response with status %i", async status => {
+
+				await expect(process(response(`<h1>Not Found</h1>`, { type: "text/html", status })))
+					.rejects.toMatchObject({ status });
+
+			});
+
+			it("rejects a network error response", async () => {
+
+				await expect(process(Response.error())).rejects.toMatchObject({ status: 0 });
+
+			});
 
 		});
 

@@ -15,7 +15,8 @@
  */
 
 import type { Object, Value } from "@grafctory/core";
-import { parseItem } from "@grafctory/http";
+import { BadGateway, parseItem, UnprocessableContent } from "@grafctory/http";
+import { type Problem, reject } from "@grafctory/http/reject";
 import { log, report } from "@grafctory/tape";
 
 
@@ -39,6 +40,16 @@ const JSONType = /^[-\w.]+\/(?:[-\w.]+\+)?json$/i;
  */
 const UTF8Charset = /^utf-?8$/i;
 
+/**
+ * The media types of an error page.
+ *
+ * A source serving JSON states an HTML type only for an error page answered in place of the document. It never states
+ * one for a mis-declared document, so a response served as markup is not worth parsing.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-8.3 RFC 9110 § 8.3 - Content-Type}
+ */
+const MarkupType = /^(?:text\/html|application\/xhtml\+xml)$/i;
+
 
 const logger = log(import.meta.url);
 
@@ -50,27 +61,61 @@ const logger = log(import.meta.url);
  *
  * Helper backing the `json()` task, which states the parsing contract.
  */
-export async function process<V extends Value = Object>(document: string | Response): Promise<undefined | V> {
+export async function process<V extends Value = Object>(document: string | Response, {
 
-	const text = (document instanceof Response ? await read(document) : document).trim();
+	lenient
+
+}: {
+
+	readonly lenient?: boolean
+
+} = {}): Promise<undefined | V> {
+
+	const text = (document instanceof Response ? await read(await accept(document)) : document).trim();
 
 	return text ? parse(text) : undefined; // a document holding nothing but whitespace holds no value
 
+
+	function accept(response: Response): Promise<Response> {
+
+		// the middleware settles the response as it would an exchange, raising the problem an unsuccessful one states
+
+		return reject()(async () => response)(response.url);
+
+	}
 
 	async function read(response: Response): Promise<string> {
 
 		const [type, parameters] = parseItem(response.headers.get("Content-Type"));
 		const charset = parameters.get("charset") ?? "";
 
-		if ( type && !JSONType.test(type) ) {
-			logger.warn`unexpected <${type}> content type`;
-		}
+		if ( type && MarkupType.test(type) ) {
 
-		if ( charset && !UTF8Charset.test(charset) ) {
-			logger.warn`unsupported <${charset}> charset`;
-		}
+			if ( lenient === true ) {
 
-		return response.text();
+				logger.warn`unexpected <${type}> content type`;
+
+				return ""; // skipped as a document holding no value
+
+			} else {
+
+				throw problem("Unexpected Content Type", `unexpected <${type}> content type`);
+
+			}
+
+		} else {
+
+			if ( type && !JSONType.test(type) ) {
+				logger.warn`unexpected <${type}> content type`;
+			}
+
+			if ( charset && !UTF8Charset.test(charset) ) {
+				logger.warn`unsupported <${charset}> charset`;
+			}
+
+			return response.text();
+
+		}
 
 	}
 
@@ -82,11 +127,35 @@ export async function process<V extends Value = Object>(document: string | Respo
 
 		} catch ( error ) {
 
-			logger.warn`malformed JSON document (${report(error)})`;
+			if ( lenient === true ) {
 
-			return undefined;
+				logger.warn`malformed JSON document (${report(error)})`;
+
+				return undefined;
+
+			} else {
+
+				throw problem("Malformed JSON Document", `malformed JSON document (${report(error)})`);
+
+			}
 
 		}
+
+	}
+
+	function problem(title: string, detail: string): Problem {
+
+		// a body a response carries came through an exchange gone wrong upstream, a text was handed over as is
+
+		return Object.freeze(document instanceof Response ? {
+
+			status: BadGateway, title, detail, ...(document.url ? { instance: document.url } : {})
+
+		} : {
+
+			status: UnprocessableContent, title, detail
+
+		});
 
 	}
 
