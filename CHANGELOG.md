@@ -19,6 +19,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking**: Upgrade `@grafctory/core` to `^0.16.0`, `@grafctory/blue` to `^0.18.0`, `@grafctory/flow` to `^0.15.0`,
+  `@grafctory/http` to `^0.10.0` and `@grafctory/tape` to `^0.15.0`; projects using Core, Blue, Flow, HTTP or Tape
+  alongside these packages raise their own dependencies to match, so that every package shares a single copy of each
 - **Breaking**: `@grafctory/mime-json` `link()` returns absolute links normalised as the WHATWG URL Standard
   prescribes, rather than as written: schemes and web hosts are lowercased, default ports and dot segments dropped,
   and non-ASCII characters encoded; relative references are still returned as written
