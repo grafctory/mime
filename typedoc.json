@@ -8,17 +8,44 @@
   "readme": "README.md",
   "hostedBaseUrl": "https://grafctory.github.io/mime/",
   "useFirstParagraphOfCommentAsSummary": true,
-  "favicon": "https://www.metreeca.com/200.svg",
-  "sourceLinkExternal": true,
-  "markdownLinkExternal": true,
+  "highlightLanguages": [
+    "shell",
+    "typescript"
+  ],
   "externalSymbolLinkMappings": {
     "global": {
       "Error": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error",
       "RangeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RangeError",
       "SyntaxError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SyntaxError",
       "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
+    },
+    "typescript": {
+      "Response": "https://developer.mozilla.org/en-US/docs/Web/API/Response"
+    },
+    "@grafctory/blue": {
+      "ResourceShape": "https://grafctory.github.io/blue/types/resource.ResourceShape.html",
+      "State": "https://grafctory.github.io/blue/types/value.State.html"
+    },
+    "@grafctory/core": {
+      "Lazy": "https://grafctory.github.io/core/types/index.Lazy.html",
+      "Object": "https://grafctory.github.io/core/types/index.Object.html",
+      "Validator": "https://grafctory.github.io/core/types/trace.Validator.html",
+      "Value": "https://grafctory.github.io/core/types/index.Value.html",
+      "Variant": "https://grafctory.github.io/core/types/resource.Variant.html"
+    },
+    "@grafctory/flow": {
+      "Task": "https://grafctory.github.io/flow/interfaces/index.Task.html"
+    },
+    "@grafctory/http": {
+      "reject.Problem": "https://grafctory.github.io/http/types/reject.Problem.html"
+    },
+    "domhandler": {
+      "*": "https://github.com/fb55/domhandler"
     }
   },
+  "favicon": "https://www.metreeca.com/200.svg",
+  "sourceLinkExternal": true,
+  "markdownLinkExternal": true,
   "navigationLinks": {
     "GitHub": "https://github.com/grafctory/mime"
   },
@@ -28,13 +55,10 @@
   "headings": {
     "readme": false
   },
-  "highlightLanguages": [
-    "shell",
-    "typescript"
-  ],
   "packageOptions": {
     "tsconfig": "./tsconfig.build.json",
     "includeVersion": true,
+    "excludeExternals": true,
     "sortEntryPoints": false,
     "sort": [
       "source-order"
